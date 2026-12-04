@@ -89,6 +89,7 @@ Once installed, the app updates itself from **Settings → Updates**.
 ### Linux (Arch / CachyOS)
 
 This fork adds a Linux port: the dongle is read through hidraw and volume goes through PipeWire (`pactl`).
+It works with both G435 receivers, the original `046D:0ACB` and the newer `046D:0ADF`.
 Build and install it for your user:
 
 ```bash
@@ -133,8 +134,18 @@ drop for about a second during a read.
 
 ## FAQ
 
-**Does it work with other headsets?** It was built and tested on one G435 with dongle `046D:0ACB`. Other
-Logitech models use other protocols; do not expect them to work.
+**Which receivers are supported?** Both G435 USB receivers:
+
+| Receiver | USB ID |
+|---|---|
+| The original G435 receiver | `046D:0ACB` |
+| The newer G435 receiver | `046D:0ADF` |
+
+Check yours with `lsusb | grep 046d` on Linux, or in Device Manager on Windows. The app was built and tested on
+`046D:0ACB`; `046D:0ADF` is recognised and uses the same protocol, and reports from owners of that receiver are
+welcome.
+
+**Does it work with other headsets?** Other Logitech models use other protocols; do not expect them to work.
 
 **Why does Windows show a notification "from PowerShell"?** The app is not packaged as a Store app, so Windows
 may attribute toasts to a generic host. This has not been checked on every setup.

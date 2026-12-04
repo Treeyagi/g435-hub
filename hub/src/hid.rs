@@ -1,4 +1,4 @@
-//! HID-обмен с донглом G435 046D:0ACB: vendor collection FFC0, report 6.
+//! HID-обмен с донглом G435 046D:0ACB (или новым 046D:0ADF): vendor collection FFC0, report 6.
 //!
 //! Протокол из deddroid/logitech-g435-battery (MIT) и исследования endes; тот же,
 //! что в scripts/battery.py и docs/battery.md. Отправляются только: вход/выход моста,

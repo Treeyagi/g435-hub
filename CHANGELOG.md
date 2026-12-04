@@ -5,6 +5,7 @@ All notable changes to G435 Hub. The format follows [Keep a Changelog](https://k
 ## [Unreleased] - Linux fork
 
 ### Added
+- **Both G435 receivers.** The newer receiver (USB ID `046D:0ADF`) is recognised alongside the original (`046D:0ACB`), on Windows and Linux, in the udev rule and in Settings → About.
 - **Linux (Arch / CachyOS) port.** The dongle is read through hidraw, volume goes through PipeWire (`pactl`), and start at login uses an XDG autostart entry. `packaging/linux/install.sh` builds and installs it, together with a udev rule for the dongle.
 
 ### Fixed

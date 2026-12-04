@@ -10,7 +10,7 @@ use windows::Win32::System::IO::*;
 use windows::Win32::System::Threading::*;
 use windows::core::PCWSTR;
 
-/// Путь к коллекции FFC0 донгла 0ACB (на Windows каждая TLC — отдельный путь).
+/// Путь к коллекции FFC0 донгла 0ACB или 0ADF (на Windows каждая TLC — отдельный путь).
 pub fn find_vendor_path() -> Option<Vec<u16>> {
     unsafe {
         let guid = HidD_GetHidGuid();
@@ -36,7 +36,8 @@ pub fn find_vendor_path() -> Option<Vec<u16>> {
             let path_ptr = std::ptr::addr_of!((*detail).DevicePath) as *const u16;
             let len = (0..).take_while(|&i| *path_ptr.add(i) != 0).count();
             let path: Vec<u16> = std::slice::from_raw_parts(path_ptr, len + 1).to_vec();
-            if !String::from_utf16_lossy(&path).to_lowercase().contains("vid_046d&pid_0acb") {
+            let lower = String::from_utf16_lossy(&path).to_lowercase();
+            if !["vid_046d&pid_0acb", "vid_046d&pid_0adf"].iter().any(|id| lower.contains(id)) {
                 continue;
             }
             let Ok(h) = CreateFileW(

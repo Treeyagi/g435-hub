@@ -9,7 +9,8 @@ use std::os::fd::AsRawFd;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::PathBuf;
 
-const HID_ID: &str = "HID_ID=0003:0000046D:00000ACB";
+/// The original G435 receiver (0ACB) and the newer one (0ADF).
+const HID_IDS: [&str; 2] = ["HID_ID=0003:0000046D:00000ACB", "HID_ID=0003:0000046D:00000ADF"];
 /// Usage Page (Vendor 0xFFC0), a two-byte global item.
 const VENDOR_PAGE: [u8; 3] = [0x06, 0xc0, 0xff];
 
@@ -29,7 +30,7 @@ pub fn find_vendor_path() -> Option<PathBuf> {
     entries.into_iter().find_map(|e| {
         let dev = e.path().join("device");
         let uevent = fs::read_to_string(dev.join("uevent")).ok()?;
-        if !uevent.lines().any(|l| l.eq_ignore_ascii_case(HID_ID)) {
+        if !uevent.lines().any(|l| HID_IDS.iter().any(|id| l.eq_ignore_ascii_case(id))) {
             return None;
         }
         let desc = fs::read(dev.join("report_descriptor")).ok()?;

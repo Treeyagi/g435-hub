@@ -67,7 +67,7 @@ pub fn report(version: &str, webview: Option<String>, s: &State) -> String {
     line(format!("OS: {}", os_version()));
     line(format!("WebView: {}", webview.as_deref().unwrap_or("unknown")));
     line(format!("Language: {:?} (setting {:?})", s.lang, s.settings.language));
-    line(format!("Dongle 046D:0ACB present: {}", s.dongle));
+    line(format!("Dongle 046D:0ACB/0ADF present: {}", s.dongle));
     line(format!("Last error: {}", s.error.as_deref().unwrap_or("none")));
     match &s.battery {
         Some(b) => line(format!(
