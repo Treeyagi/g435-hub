@@ -2,6 +2,14 @@
 
 All notable changes to G435 Hub. The format follows [Keep a Changelog](https://keepachangelog.com/) and versions follow [SemVer](https://semver.org/).
 
+## [Unreleased] - Linux fork
+
+### Added
+- **Linux (Arch / CachyOS) port.** The dongle is read through hidraw, volume goes through PipeWire (`pactl`), and start at login uses an XDG autostart entry. `packaging/linux/install.sh` builds and installs it, together with a udev rule for the dongle.
+
+### Fixed
+- **Volume on Linux: up to 10.5 dB louder.** The kernel starts the headset's hardware volume at −10.5 dB, and PipeWire does not recognise that control (the driver truncates its name to "…Playback Volum"), so the headset never reached its full volume, even at 100 %. The app now raises it to 0 dB and first lowers the system volume by the same amount, so nothing jumps. The slider then reaches the headset's real maximum.
+
 ## [1.1.1] - 2026-11-02
 
 ### Fixed

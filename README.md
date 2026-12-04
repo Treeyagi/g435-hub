@@ -19,6 +19,12 @@ Logitech makes no app for the **G435 LIGHTSPEED** headset, and G HUB does not li
 it shows the **battery level**, sets the **volume**, and spins a **3D model** of your headset, in a small
 native app that costs about **6 MB** of RAM while it sits in the tray.
 
+> **🐧 Linux fork: volume fixed, up to 10.5 dB louder.** On Linux the G435 was stuck about 10 dB quieter than
+> on Windows, even at 100 %: the kernel starts the headset's own hardware volume at −10.5 dB and PipeWire never
+> raises it. This fork fixes that. The app turns the hardware volume up to its real maximum (0 dB) without a
+> sudden jump, so the volume slider now goes all the way to the headset's full loudness.
+> See [Linux (Arch / CachyOS)](#linux-arch--cachyos).
+
 <p align="center"><a href="https://github.com/minchiki/g435-hub/releases/latest"><b>⬇&nbsp;&nbsp;Download the latest release</b></a></p>
 
 <table>
