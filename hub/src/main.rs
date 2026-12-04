@@ -103,9 +103,16 @@ fn get_diagnostics(app: AppHandle, hub: State<Hub>) -> String {
     diag::report(&app.package_info().version.to_string(), tauri::webview_version().ok(), &s)
 }
 
+#[cfg(windows)]
 #[tauri::command]
 fn copy_text(text: String) -> Result<(), String> {
     diag::copy_to_clipboard(&text)
+}
+
+#[cfg(target_os = "linux")]
+#[tauri::command]
+async fn copy_text(app: AppHandle, text: String) -> Result<(), String> {
+    diag::copy_to_clipboard(&app, &text)
 }
 
 /// Opens a link in the default browser. Only the project's own pages and the credited sources are allowed.
@@ -119,9 +126,15 @@ fn open_url(url: &str) -> Result<(), String> {
     if !ALLOWED.iter().any(|p| url.starts_with(p)) || url.chars().any(|c| c.is_whitespace() || c == '"') {
         return Err("link not allowed".into());
     }
-    std::process::Command::new("rundll32")
-        .args(["url.dll,FileProtocolHandler", url])
-        .spawn()
+    #[cfg(windows)]
+    let mut cmd = std::process::Command::new("rundll32");
+    #[cfg(windows)]
+    cmd.args(["url.dll,FileProtocolHandler", url]);
+    #[cfg(not(windows))]
+    let mut cmd = std::process::Command::new("xdg-open");
+    #[cfg(not(windows))]
+    cmd.arg(url);
+    cmd.spawn()
         .map(|_| ())
         .map_err(|e| e.to_string())
 }
@@ -143,10 +156,18 @@ fn set_autostart(enabled: bool) -> Result<(), String> {
 
 fn main() {
     let start_in_tray = std::env::args().any(|a| a == "--tray");
-    let app = tauri::Builder::default()
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+        // WebKitGTK's DMA-BUF renderer shows a blank window on many NVIDIA setups
+        unsafe { std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1") };
+    }
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_window(app)))
-        .plugin(tauri_plugin_notification::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_notification::init());
+    // the self-updater installs Windows packages only; on Linux updates come from a rebuild
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    let app = builder
         .setup(move |app| {
             let handle = app.handle().clone();
             let alert_handle = app.handle().clone();

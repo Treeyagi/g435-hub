@@ -24,6 +24,7 @@ const DIGITS: [[u8; 7]; 10] = [
 ];
 
 /// Светлая панель задач Windows: тогда цифры тёмные.
+#[cfg(windows)]
 fn light_taskbar() -> bool {
     use windows::Win32::System::Registry::*;
     use windows::core::w;
@@ -41,6 +42,12 @@ fn light_taskbar() -> bool {
         )
     };
     status.is_ok() && value == 1
+}
+
+/// Linux panels: light only when the user says so (G435_HUB_LIGHT_PANEL=1); dark is the common default.
+#[cfg(not(windows))]
+fn light_taskbar() -> bool {
+    std::env::var("G435_HUB_LIGHT_PANEL").is_ok_and(|v| v == "1")
 }
 
 fn ink() -> ([u8; 4], [u8; 4]) {

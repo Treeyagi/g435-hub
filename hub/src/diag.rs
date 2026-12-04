@@ -2,10 +2,14 @@
 //! no user name, no paths, no device serial numbers.
 
 use crate::worker::State;
+#[cfg(windows)]
 use windows::Win32::Foundation::ERROR_SUCCESS;
+#[cfg(windows)]
 use windows::Win32::System::Registry::*;
+#[cfg(windows)]
 use windows::core::{HSTRING, w};
 
+#[cfg(windows)]
 fn reg_string(name: &str) -> Option<String> {
     let name = HSTRING::from(name);
     let mut buf = [0u16; 128];
@@ -28,7 +32,8 @@ fn reg_string(name: &str) -> Option<String> {
     Some(String::from_utf16_lossy(&buf[..len]))
 }
 
-fn windows_version() -> String {
+#[cfg(windows)]
+fn os_version() -> String {
     let name = reg_string("ProductName").unwrap_or_else(|| "Windows".into());
     let display = reg_string("DisplayVersion").unwrap_or_default();
     let build = reg_string("CurrentBuildNumber").unwrap_or_default();
@@ -38,6 +43,20 @@ fn windows_version() -> String {
     format!("{name} {display} (build {build})").replace("  ", " ")
 }
 
+#[cfg(target_os = "linux")]
+fn os_version() -> String {
+    let release = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
+    let name = release
+        .lines()
+        .find_map(|l| l.strip_prefix("PRETTY_NAME="))
+        .map(|v| v.trim_matches('"').to_string())
+        .unwrap_or_else(|| "Linux".into());
+    let kernel = std::fs::read_to_string("/proc/sys/kernel/osrelease").unwrap_or_default();
+    let session = std::env::var("XDG_SESSION_TYPE").unwrap_or_default();
+    let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+    format!("{name}, kernel {}, {session} {desktop}", kernel.trim()).trim_end().to_string()
+}
+
 pub fn report(version: &str, webview: Option<String>, s: &State) -> String {
     let mut out = String::new();
     let mut line = |t: String| {
@@ -45,8 +64,8 @@ pub fn report(version: &str, webview: Option<String>, s: &State) -> String {
         out.push('\n');
     };
     line(format!("G435 Hub {version}"));
-    line(format!("Windows: {}", windows_version()));
-    line(format!("WebView2: {}", webview.as_deref().unwrap_or("unknown")));
+    line(format!("OS: {}", os_version()));
+    line(format!("WebView: {}", webview.as_deref().unwrap_or("unknown")));
     line(format!("Language: {:?} (setting {:?})", s.lang, s.settings.language));
     line(format!("Dongle 046D:0ACB present: {}", s.dongle));
     line(format!("Last error: {}", s.error.as_deref().unwrap_or("none")));
@@ -72,6 +91,7 @@ pub fn report(version: &str, webview: Option<String>, s: &State) -> String {
 }
 
 /// Puts text on the Windows clipboard (works regardless of window focus).
+#[cfg(windows)]
 pub fn copy_to_clipboard(text: &str) -> Result<(), String> {
     use windows::Win32::Foundation::HANDLE;
     use windows::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData};
@@ -95,4 +115,19 @@ pub fn copy_to_clipboard(text: &str) -> Result<(), String> {
         let _ = CloseClipboard();
         result.map_err(|e| e.message())
     }
+}
+
+/// Puts text on the GTK clipboard (X11 and Wayland). GTK calls must run on the main thread.
+#[cfg(target_os = "linux")]
+pub fn copy_to_clipboard(app: &tauri::AppHandle, text: &str) -> Result<(), String> {
+    let text = text.to_string();
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.run_on_main_thread(move || {
+        let clipboard = gtk::Clipboard::get(&gtk::gdk::SELECTION_CLIPBOARD);
+        clipboard.set_text(&text);
+        clipboard.store();
+        let _ = tx.send(());
+    })
+    .map_err(|e| e.to_string())?;
+    rx.recv_timeout(std::time::Duration::from_secs(2)).map_err(|_| "clipboard did not respond".to_string())
 }

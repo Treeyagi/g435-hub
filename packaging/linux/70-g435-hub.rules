@@ -1,0 +1,2 @@
+# G435 Hub: lets the logged-in user talk to the Logitech G435 LIGHTSPEED dongle (046D:0ACB) via hidraw.
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="046d", ATTRS{idProduct}=="0acb", TAG+="uaccess"

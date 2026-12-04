@@ -7,7 +7,7 @@
 [![Release](https://img.shields.io/github/v/release/minchiki/g435-hub?style=flat-square&color=38bdf8&labelColor=111316)](https://github.com/minchiki/g435-hub/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/minchiki/g435-hub/total?style=flat-square&color=38bdf8&labelColor=111316)](https://github.com/minchiki/g435-hub/releases)
 [![License](https://img.shields.io/github/license/minchiki/g435-hub?style=flat-square&color=38bdf8&labelColor=111316)](LICENSE)
-![Platform](https://img.shields.io/badge/platform-Windows%20x64-38bdf8?style=flat-square&labelColor=111316)
+![Platform](https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Linux-38bdf8?style=flat-square&labelColor=111316)
 
 **English** · [Русский](README.ru.md)
 
@@ -80,9 +80,34 @@ installs by itself are signed with a separate key, and the app refuses one that 
 
 Once installed, the app updates itself from **Settings → Updates**.
 
-**Only Windows.** The app reads the dongle through the Windows HID API and controls volume through Windows
-Core Audio, so there are no macOS or Linux builds. The battery protocol itself is portable; a port would need
-those two parts rewritten.
+### Linux (Arch / CachyOS)
+
+This fork adds a Linux port: the dongle is read through hidraw and volume goes through PipeWire (`pactl`).
+Build and install it for your user:
+
+```bash
+git clone https://github.com/Treeyagi/g435-hub
+cd g435-hub
+packaging/linux/install.sh --deps   # --deps installs the build packages with pacman; drop it next time
+```
+
+The script installs `~/.local/bin/g435-hub`, an app-menu entry, and a udev rule
+(`/etc/udev/rules.d/70-g435-hub.rules`, needs sudo once) so your user can talk to the dongle.
+Replug the dongle after the first install.
+
+Linux notes:
+
+- **Louder than stock.** The kernel starts the headset's hardware volume at −10.5 dB and PipeWire does not
+  recognise that control, so the app raises it to 0 dB (lowering the system volume by the same amount first, so
+  nothing jumps). The slider then reaches the headset's real maximum.
+- **No sound device after a system update?** If `pacman -Syu` updated the kernel, reboot: the running kernel
+  cannot load the USB audio driver until you do.
+- The self-updater is Windows-only; to update, `git pull` and run `packaging/linux/install.sh` again.
+- On KDE, a left click on the tray icon may do nothing: use the tray menu's *Open G435 Hub*.
+- Audio "playing" is detected from the PipeWire sink state, since there is no peak meter.
+
+**Windows builds** read the dongle through the Windows HID API and control volume through Windows Core
+Audio; both platforms share the battery protocol in `hub/src/hid.rs`.
 
 ## How the battery number works
 
