@@ -1,22 +1,14 @@
-//! HID-обмен с донглом G435 046D:0ACB: vendor collection FFC0, report 6.
+//! HID-обмен с донглом G435 046D:0ACB (или новым 046D:0ADF): vendor collection FFC0, report 6.
 //!
 //! Протокол из deddroid/logitech-g435-battery (MIT) и исследования endes; тот же,
 //! что в scripts/battery.py и docs/battery.md. Отправляются только: вход/выход моста,
 //! REMOTE_GET_CONNECT_STATUS, REMOTE_GET_MODE, REMOTE_SET_MODE 1, OTA GET_BATTERY.
 
-use std::ffi::c_void;
 use std::time::{Duration, Instant};
-use windows::Win32::Devices::DeviceAndDriverInstallation::*;
-use windows::Win32::Devices::HumanInterfaceDevice::*;
-use windows::Win32::Foundation::*;
-use windows::Win32::Storage::FileSystem::*;
-use windows::Win32::System::IO::*;
-use windows::Win32::System::Threading::*;
-use windows::core::PCWSTR;
 
 const REPORT_ID: u8 = 6;
 const FEATURE_LEN: usize = 64;
-const INPUT_LEN: usize = 8;
+pub(crate) const INPUT_LEN: usize = 8;
 const ENTER_BOOTLOADER: [u8; 2] = [0x01, 0x03];
 const EXIT_BOOTLOADER: [u8; 2] = [0x08, 0x03];
 const SEND_COMMAND: [u8; 2] = [0x04, 0x03];
@@ -31,7 +23,7 @@ pub enum Error {
     NotFound,
     HeadsetOff,
     NoReply,
-    Win(windows::core::Error),
+    Os(String),
 }
 
 impl Error {
@@ -41,7 +33,7 @@ impl Error {
             Error::NotFound => "dongle_missing".into(),
             Error::HeadsetOff => "headset_off".into(),
             Error::NoReply => "no_reply".into(),
-            Error::Win(e) => format!("hid_error:{}", e.message()),
+            Error::Os(e) => format!("hid_error:{e}"),
         }
     }
 }
@@ -52,14 +44,22 @@ impl std::fmt::Display for Error {
             Error::NotFound => write!(f, "dongle not found"),
             Error::HeadsetOff => write!(f, "headset is off"),
             Error::NoReply => write!(f, "no reply from the headset"),
-            Error::Win(e) => write!(f, "HID error: {}", e.message()),
+            Error::Os(e) => write!(f, "HID error: {e}"),
         }
     }
 }
 
+#[cfg(windows)]
 impl From<windows::core::Error> for Error {
     fn from(e: windows::core::Error) -> Self {
-        Error::Win(e)
+        Error::Os(e.message())
+    }
+}
+
+#[cfg(unix)]
+impl From<std::io::Error> for Error {
+    fn from(e: std::io::Error) -> Self {
+        Error::Os(e.to_string())
     }
 }
 
@@ -122,127 +122,23 @@ fn parse_battery(buf: &[u8]) -> Option<u16> {
     })
 }
 
-/// Путь к коллекции FFC0 донгла 0ACB (на Windows каждая TLC — отдельный путь).
-fn find_vendor_path() -> Option<Vec<u16>> {
-    unsafe {
-        let guid = HidD_GetHidGuid();
-        let info =
-            SetupDiGetClassDevsW(Some(&guid), PCWSTR::null(), None, DIGCF_PRESENT | DIGCF_DEVICEINTERFACE).ok()?;
-        let mut found = None;
-        let mut index = 0;
-        loop {
-            let mut iface =
-                SP_DEVICE_INTERFACE_DATA { cbSize: size_of::<SP_DEVICE_INTERFACE_DATA>() as u32, ..Default::default() };
-            if SetupDiEnumDeviceInterfaces(info, None, &guid, index, &mut iface).is_err() {
-                break;
-            }
-            index += 1;
-            let mut needed = 0u32;
-            let _ = SetupDiGetDeviceInterfaceDetailW(info, &iface, None, 0, Some(&mut needed), None);
-            let mut buf = vec![0u8; needed as usize];
-            let detail = buf.as_mut_ptr() as *mut SP_DEVICE_INTERFACE_DETAIL_DATA_W;
-            (*detail).cbSize = size_of::<SP_DEVICE_INTERFACE_DETAIL_DATA_W>() as u32;
-            if SetupDiGetDeviceInterfaceDetailW(info, &iface, Some(detail), needed, None, None).is_err() {
-                continue;
-            }
-            let path_ptr = std::ptr::addr_of!((*detail).DevicePath) as *const u16;
-            let len = (0..).take_while(|&i| *path_ptr.add(i) != 0).count();
-            let path: Vec<u16> = std::slice::from_raw_parts(path_ptr, len + 1).to_vec();
-            if !String::from_utf16_lossy(&path).to_lowercase().contains("vid_046d&pid_0acb") {
-                continue;
-            }
-            let Ok(h) = CreateFileW(
-                PCWSTR(path.as_ptr()),
-                0,
-                FILE_SHARE_READ | FILE_SHARE_WRITE,
-                None,
-                OPEN_EXISTING,
-                FILE_FLAGS_AND_ATTRIBUTES(0),
-                None,
-            ) else {
-                continue;
-            };
-            let mut ppd = PHIDP_PREPARSED_DATA::default();
-            let mut caps = HIDP_CAPS::default();
-            let ok = HidD_GetPreparsedData(h, &mut ppd) && HidP_GetCaps(ppd, &mut caps).is_ok();
-            if ok {
-                let _ = HidD_FreePreparsedData(ppd);
-            }
-            let _ = CloseHandle(h);
-            if ok && caps.UsagePage == 0xffc0 {
-                found = Some(path);
-                break;
-            }
-        }
-        let _ = SetupDiDestroyDeviceInfoList(info);
-        found
-    }
-}
+#[cfg(windows)]
+#[path = "hid_windows.rs"]
+mod sys;
+#[cfg(target_os = "linux")]
+#[path = "hid_linux.rs"]
+mod sys;
 
-struct Dongle {
-    handle: HANDLE,
-    event: HANDLE,
-    seq: u8,
-}
-
-impl Drop for Dongle {
-    fn drop(&mut self) {
-        unsafe {
-            let _ = CloseHandle(self.event);
-            let _ = CloseHandle(self.handle);
-        }
-    }
-}
+use sys::{Dongle, find_vendor_path};
 
 impl Dongle {
-    fn open() -> Result<Self> {
-        let path = find_vendor_path().ok_or(Error::NotFound)?;
-        unsafe {
-            let handle = CreateFileW(
-                PCWSTR(path.as_ptr()),
-                (GENERIC_READ | GENERIC_WRITE).0,
-                FILE_SHARE_READ | FILE_SHARE_WRITE,
-                None,
-                OPEN_EXISTING,
-                FILE_FLAG_OVERLAPPED,
-                None,
-            )?;
-            let event = CreateEventW(None, true, false, PCWSTR::null())?;
-            Ok(Dongle { handle, event, seq: 1 })
-        }
-    }
-
-    fn read_input(&self, timeout_ms: u32) -> Option<[u8; INPUT_LEN]> {
-        let mut buf = [0u8; INPUT_LEN];
-        let mut ov = OVERLAPPED { hEvent: self.event, ..Default::default() };
-        let mut n = 0u32;
-        unsafe {
-            if ReadFile(self.handle, Some(&mut buf), None, Some(&mut ov)).is_err() {
-                if GetLastError() != ERROR_IO_PENDING {
-                    return None;
-                }
-                if WaitForSingleObject(self.event, timeout_ms) != WAIT_OBJECT_0 {
-                    let _ = CancelIo(self.handle);
-                    let _ = GetOverlappedResult(self.handle, &ov, &mut n, true);
-                    return None;
-                }
-            }
-            GetOverlappedResult(self.handle, &ov, &mut n, true).ok()?;
-        }
-        Some(buf)
-    }
-
     /// Feature-отчёт мосту, затем ACK на input endpoint (кнопки громкости пропускаются).
     fn bridge(&self, op: &[u8; 2], body: &[u8]) -> Result<u8> {
         let mut report = [0u8; FEATURE_LEN];
         report[0] = REPORT_ID;
         report[1..3].copy_from_slice(op);
         report[3..3 + body.len()].copy_from_slice(body);
-        unsafe {
-            if !HidD_SetFeature(self.handle, report.as_ptr() as *const c_void, FEATURE_LEN as u32) {
-                return Err(windows::core::Error::from_thread().into());
-            }
-        }
+        self.set_feature(&report)?;
         let deadline = Instant::now() + Duration::from_millis(800);
         while Instant::now() < deadline {
             if let Some(buf) = self.read_input(100)
@@ -257,11 +153,7 @@ impl Dongle {
     fn feature(&self) -> Result<[u8; FEATURE_LEN]> {
         let mut buf = [0u8; FEATURE_LEN];
         buf[0] = REPORT_ID;
-        unsafe {
-            if !HidD_GetFeature(self.handle, buf.as_mut_ptr() as *mut c_void, FEATURE_LEN as u32) {
-                return Err(windows::core::Error::from_thread().into());
-            }
-        }
+        self.get_feature(&mut buf)?;
         Ok(buf)
     }
 
@@ -315,7 +207,7 @@ impl Drop for Session {
 /// после воспроизведения). «Гарнитура выключена» и «донгл не найден» не повторяются.
 pub fn read_battery() -> Result<u16> {
     match read_battery_once() {
-        Err(Error::NoReply | Error::Win(_)) => {
+        Err(Error::NoReply | Error::Os(_)) => {
             std::thread::sleep(Duration::from_millis(1200));
             read_battery_once()
         }

@@ -4,6 +4,7 @@
 
 use crate::worker::State;
 use serde::{Deserialize, Serialize};
+#[cfg(windows)]
 use windows::Win32::Globalization::GetUserDefaultLocaleName;
 
 /// What the user picked in Settings.
@@ -35,10 +36,21 @@ impl Language {
     }
 }
 
+#[cfg(windows)]
 fn system_lang() -> Lang {
     let mut buf = [0u16; 85];
     let n = unsafe { GetUserDefaultLocaleName(&mut buf) };
     let name = String::from_utf16_lossy(&buf[..(n.max(1) as usize - 1).min(buf.len())]);
+    if name.to_ascii_lowercase().starts_with("ru") { Lang::Ru } else { Lang::En }
+}
+
+/// POSIX locale: the first of LC_ALL, LC_MESSAGES, LANG that is set.
+#[cfg(not(windows))]
+fn system_lang() -> Lang {
+    let name = ["LC_ALL", "LC_MESSAGES", "LANG"]
+        .iter()
+        .find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))
+        .unwrap_or_default();
     if name.to_ascii_lowercase().starts_with("ru") { Lang::Ru } else { Lang::En }
 }
 

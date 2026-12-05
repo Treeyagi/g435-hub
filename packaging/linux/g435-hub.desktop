@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=G435 Hub
+Comment=Battery, volume and 3D model for the Logitech G435
+Exec=g435-hub
+Icon=g435-hub
+Terminal=false
+Categories=Utility;AudioVideo;
+StartupWMClass=g435-hub

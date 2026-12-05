@@ -7,7 +7,7 @@
 [![Release](https://img.shields.io/github/v/release/minchiki/g435-hub?style=flat-square&color=38bdf8&labelColor=111316)](https://github.com/minchiki/g435-hub/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/minchiki/g435-hub/total?style=flat-square&color=38bdf8&labelColor=111316)](https://github.com/minchiki/g435-hub/releases)
 [![License](https://img.shields.io/github/license/minchiki/g435-hub?style=flat-square&color=38bdf8&labelColor=111316)](LICENSE)
-![Platform](https://img.shields.io/badge/platform-Windows%20x64-38bdf8?style=flat-square&labelColor=111316)
+![Platform](https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Linux-38bdf8?style=flat-square&labelColor=111316)
 
 **English** · [Русский](README.ru.md)
 
@@ -18,6 +18,12 @@
 Logitech makes no app for the **G435 LIGHTSPEED** headset, and G HUB does not list it. G435 Hub fills the gap:
 it shows the **battery level**, sets the **volume**, and spins a **3D model** of your headset, in a small
 native app that costs about **6 MB** of RAM while it sits in the tray.
+
+> **🐧 Linux fork: volume fixed, up to 10.5 dB louder.** On Linux the G435 was stuck about 10 dB quieter than
+> on Windows, even at 100 %: the kernel starts the headset's own hardware volume at −10.5 dB and PipeWire never
+> raises it. This fork fixes that. The app turns the hardware volume up to its real maximum (0 dB) without a
+> sudden jump, so the volume slider now goes all the way to the headset's full loudness.
+> See [Linux (Arch / CachyOS)](#linux-arch--cachyos).
 
 <p align="center"><a href="https://github.com/minchiki/g435-hub/releases/latest"><b>⬇&nbsp;&nbsp;Download the latest release</b></a></p>
 
@@ -80,9 +86,35 @@ installs by itself are signed with a separate key, and the app refuses one that 
 
 Once installed, the app updates itself from **Settings → Updates**.
 
-**Only Windows.** The app reads the dongle through the Windows HID API and controls volume through Windows
-Core Audio, so there are no macOS or Linux builds. The battery protocol itself is portable; a port would need
-those two parts rewritten.
+### Linux (Arch / CachyOS)
+
+This fork adds a Linux port: the dongle is read through hidraw and volume goes through PipeWire (`pactl`).
+It works with both G435 receivers, the original `046D:0ACB` and the newer `046D:0ADF`.
+Build and install it for your user:
+
+```bash
+git clone https://github.com/Treeyagi/g435-hub
+cd g435-hub
+packaging/linux/install.sh --deps   # --deps installs the build packages with pacman; drop it next time
+```
+
+The script installs `~/.local/bin/g435-hub`, an app-menu entry, and a udev rule
+(`/etc/udev/rules.d/70-g435-hub.rules`, needs sudo once) so your user can talk to the dongle.
+Replug the dongle after the first install.
+
+Linux notes:
+
+- **Louder than stock.** The kernel starts the headset's hardware volume at −10.5 dB and PipeWire does not
+  recognise that control, so the app raises it to 0 dB (lowering the system volume by the same amount first, so
+  nothing jumps). The slider then reaches the headset's real maximum.
+- **No sound device after a system update?** If `pacman -Syu` updated the kernel, reboot: the running kernel
+  cannot load the USB audio driver until you do.
+- The self-updater is Windows-only; to update, `git pull` and run `packaging/linux/install.sh` again.
+- On KDE, a left click on the tray icon may do nothing: use the tray menu's *Open G435 Hub*.
+- Audio "playing" is detected from the PipeWire sink state, since there is no peak meter.
+
+**Windows builds** read the dongle through the Windows HID API and control volume through Windows Core
+Audio; both platforms share the battery protocol in `hub/src/hid.rs`.
 
 ## How the battery number works
 
@@ -102,8 +134,18 @@ drop for about a second during a read.
 
 ## FAQ
 
-**Does it work with other headsets?** It was built and tested on one G435 with dongle `046D:0ACB`. Other
-Logitech models use other protocols; do not expect them to work.
+**Which receivers are supported?** Both G435 USB receivers:
+
+| Receiver | USB ID |
+|---|---|
+| The original G435 receiver | `046D:0ACB` |
+| The newer G435 receiver | `046D:0ADF` |
+
+Check yours with `lsusb | grep 046d` on Linux, or in Device Manager on Windows. The app was built and tested on
+`046D:0ACB`; `046D:0ADF` is recognised and uses the same protocol, and reports from owners of that receiver are
+welcome.
+
+**Does it work with other headsets?** Other Logitech models use other protocols; do not expect them to work.
 
 **Why does Windows show a notification "from PowerShell"?** The app is not packaged as a Store app, so Windows
 may attribute toasts to a generic host. This has not been checked on every setup.
